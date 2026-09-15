@@ -16,17 +16,17 @@ IkeDryBox is an advanced, ESP32-based DIY smart filament dryer for 3D printing. 
 NOTE: This software is created in vibe coding using Antigravity/Gemini
 
 ## 🛠️ Hardware Requirements
-* **Microcontroller:** ESP32 with ST7789 chip with builtin LCD color display (2.4" Cheap Yellow Display with resistive touch and builtin RGB led mounted on back of the board) or similar ESP32 board with TFT. [ST7789 LCD Board](https://s.click.aliexpress.com/e/_c3GVNG01) more description and documentations regarding this board are available here [Board Documentations](https://www.lcdwiki.com/2.8inch_ESP32-32E-7789)
+* **Microcontroller:** ESP32 with ST7789 chip with builtin LCD color display (2.4" Cheap Yellow Display with resistive touch and builtin RGB led mounted on back of the board) or similar ESP32 board with TFT. [ST7789 LCD Board](https://www.byte4geek.com/go/st7789-lcd-board/) more description and documentations regarding this board are available here [Board Documentations](https://www.lcdwiki.com/2.8inch_ESP32-32E-7789)
 
     or
 
-* **Microcontroller:** ESP32 LVGL with ILI9341 chip with builtin LCD color display (2.4" Cheap Yellow Display with resistive touch and builtin RGB led mounted on front of the board) or similar ESP32 board with TFT. [ILI9341 LCD Board](https://it.aliexpress.com/item/1005008212152877.html) more description and documentations regarding this board are available here [Board Documentations](https://www.tztstore.com/goods/show-7983.html)
+* **Microcontroller:** ESP32 LVGL with ILI9341 chip with builtin LCD color display (2.4" Cheap Yellow Display with resistive touch and builtin RGB led mounted on front of the board) or similar ESP32 board with TFT. [ILI9341 LCD Board](https://www.byte4geek.com/go/ili9341-lcd-board/) more description and documentations regarding this board are available here [Board Documentations](https://www.tztstore.com/goods/show-7983.html)
 
-* **Sensor:** SHT31 (High precision Temperature & Humidity sensor via I2C). [SHT31 sensor](https://s.click.aliexpress.com/e/_c39bmlmr)
-* **Heater:** PTC heating with fan element controlled via high-power MOSFET. [PCT Heater + Fan](https://s.click.aliexpress.com/e/_c3vN8PiX)
-* **MOSFET** AOD4184 - 40V 50A. [Mosfet board](https://s.click.aliexpress.com/e/_c3yDwbWf)
-* **Temperature Switch Thermostat** 85°C 10A Ceramic Hole-NC [Thermal Protection switch](https://s.click.aliexpress.com/e/_c3eNqQKF)
-* **Power supply 12V 10A 120W** [Power supply](https://s.click.aliexpress.com/e/_c3uwulYb)
+* **Sensor:** SHT31 (High precision Temperature & Humidity sensor via I2C). [SHT31 sensor](https://www.byte4geek.com/go/sht31/)
+* **Heater:** PTC heating with fan element controlled via high-power MOSFET. [PCT Heater + Fan](https://www.byte4geek.com/go/pct-heater-fan/)
+* **MOSFET** AOD4184 - 40V 50A. [Mosfet board](https://www.byte4geek.com/go/mosfet-aod4184-40v-50a/)
+* **Temperature Switch Thermostat** 85°C 10A Ceramic Hole-NC [Thermal Protection switch](https://www.byte4geek.com/go/thermal-protection-switch-2/)
+* **Power supply 12V 10A 120W** [Power supply](https://www.byte4geek.com/go/power-supply-12v-10a-120w/)
 * **Printables parts to assemble the project** [Printables parts](https://makerworld.com/it/models/2755143-ikedrybox-smart-active-drybox-ikea-samla-22l)
 * **Box** For this DryBox I used an ikea samla 22lt container, but you can choose another thing to do it.
 
