@@ -151,13 +151,6 @@ const char index_html[] PROGMEM = R"rawliteral(
             <div class="input-group"><label>Static IP:</label><input type="text" id="ip"></div>
             <div class="input-group"><label>Gateway:</label><input type="text" id="gw"></div>
             <div class="input-group"><label>Netmask:</label><input type="text" id="nm"></div>
-            <div class="input-group">
-                <label>
-                    Share Anonymous Telemetry 
-                    <span class="tooltip">ⓘ<span class="tooltiptext">Collected data is completely anonymous (duration, temp, filament type, and firmware version) and does not contain any personal or network details (such as IP or MAC). Sharing this data is free of charge, but it helps me greatly to improve the project and its development!</span></span>:
-                </label>
-                <input type="checkbox" id="telemetry" style="width:20px; height:20px;">
-            </div>
 
             <hr style="border: 0; border-top: 1px solid #333; margin: 20px 0;">
 
@@ -307,7 +300,6 @@ const char index_html[] PROGMEM = R"rawliteral(
                     document.getElementById('led_r_val').innerText = c.led_r;
                     document.getElementById('led_g_val').innerText = c.led_g;
                     document.getElementById('is_st7789').value = c.is_st7789 ? "true" : "false";
-                    document.getElementById('telemetry').checked = c.telemetry;
                     toggleDhcp(c.dhcp);
                 });
             }
@@ -438,8 +430,7 @@ const char index_html[] PROGMEM = R"rawliteral(
                 m_pass: document.getElementById('m_pass').value,
                 led_r: parseInt(document.getElementById('led_r').value),
                 led_g: parseInt(document.getElementById('led_g').value),
-                is_st7789: document.getElementById('is_st7789').value === "true",
-                telemetry: document.getElementById('telemetry').checked
+                is_st7789: document.getElementById('is_st7789').value === "true"
             };
             fetch('/api/save_config', {
                 method: 'POST',
@@ -678,7 +669,6 @@ void setup_web_server() {
         doc["led_g"] = prefs.getInt("led_g", 10);
         doc["chrt_pts"] = prefs.getInt("chrt_pts", 900);
         doc["is_st7789"] = is_st7789;
-        doc["telemetry"] = opt_in_telemetry;
         prefs.end();
         
         String res; serializeJson(doc, res);
@@ -763,11 +753,6 @@ void setup_web_server() {
                         prefs.putBool("is_st7789", is_st7789);
                         should_reboot = true;
                     }
-                }
-                
-                if (doc["telemetry"].is<bool>()) {
-                    opt_in_telemetry = doc["telemetry"].as<bool>();
-                    prefs.putBool("telemetry", opt_in_telemetry);
                 }
                 
                 prefs.end();

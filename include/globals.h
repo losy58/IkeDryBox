@@ -55,8 +55,6 @@ extern int current_humidity; // for fix NaN
 extern double Kp, Ki, Kd;
 extern bool is_running;
 extern long remaining_seconds;
-extern bool opt_in_telemetry;
-extern long target_time_sec;
 
 // --- hostname ---
 extern String hostname;
@@ -90,7 +88,6 @@ extern WiFiClient espClient;
 extern PubSubClient mqttClient;
 extern String current_filament;
 extern void publish_data();
-extern void send_telemetry(String filament_type, float target_temp, int target_time_sec, int actual_duration_sec, String status, uint32_t uptime_sec);
 
 // --- CUSTOM FILAMENT ---
 extern float custom_temp;

@@ -8,8 +8,6 @@
 #include <Adafruit_SHT31.h>
 #define LGFX_USE_V1
 #include <LovyanGFX.hpp>
-#include <WiFiClientSecure.h>
-#include <HTTPClient.h>
 #include <ArduinoJson.h>
 
 // --- EFFECTIVE INSTANTIATION OF GLOBAL VARIABLES ---
@@ -26,8 +24,6 @@ lv_obj_t *ta_hostname;
 
 bool is_running = false;
 long remaining_seconds = 5 * 3600;
-bool opt_in_telemetry = true;
-long target_time_sec = 0;
 
 bool use_dhcp = true; 
 lv_obj_t *cb_dhcp;
@@ -248,7 +244,6 @@ void load_settings() {
     led_r_intensity = prefs.getInt("led_r", 10);
     led_g_intensity = prefs.getInt("led_g", 10);
     chart_max_points = prefs.getInt("chrt_pts", 900);
-    opt_in_telemetry = prefs.getBool("telemetry", true);
 
     // If the IP is static, we configure WiFi
     if (!use_dhcp) {
@@ -349,150 +344,9 @@ void setup() {
     lv_obj_add_flag(touch_shield, LV_OBJ_FLAG_CLICKABLE); // Capture the touch
     lv_obj_add_event_cb(touch_shield, shield_event_cb, LV_EVENT_CLICKED, NULL); // Wakeup at touch
     lv_obj_add_flag(touch_shield, LV_OBJ_FLAG_HIDDEN); // default hide at boot
-
-    uint32_t uptime_sec = (uint32_t)(esp_timer_get_time() / 1000000ULL);
-    send_telemetry("none", 0.0, 0, 0, "boot", uptime_sec);
-}
-
-struct TelemetryPayload {
-    String device_id;
-    String filament;
-    float target_temp;
-    int target_time_sec;
-    int actual_duration_sec;
-    String status;
-    uint32_t uptime_sec;
-};
-
-String get_telemetry_device_id() {
-    prefs.begin("drybox", false);
-    String id = prefs.getString("device_id", "");
-    if (id == "") {
-        id = "ibx_" + String(esp_random(), HEX);
-        prefs.putString("device_id", id);
-        Serial.println("[Telemetry] Generated new device ID: " + id);
-    }
-    prefs.end();
-    return id;
-}
-
-String xor_decrypt(const uint8_t *data, size_t len, uint8_t key) {
-    String decrypted = "";
-    for (size_t i = 0; i < len; i++) {
-        decrypted += (char)(data[i] ^ key);
-    }
-    return decrypted;
-}
-
-// Obfuscated telemetry endpoint and authorization token XOR'ed with 0x5A
-const uint8_t OBFUSCATED_URL[] = {50, 46, 46, 42, 41, 96, 117, 117, 51, 49, 56, 116, 56, 35, 46, 63, 110, 61, 63, 63, 49, 116, 45, 53, 40, 49, 63, 40, 41, 116, 62, 63, 44};
-const size_t OBFUSCATED_URL_LEN = sizeof(OBFUSCATED_URL);
-const uint8_t OBFUSCATED_TOKEN[] = {9, 31, 25, 8, 31, 14, 5, 17, 31, 3, 5, 107, 104, 105, 110, 111};
-const size_t OBFUSCATED_TOKEN_LEN = sizeof(OBFUSCATED_TOKEN);
-
-void telemetry_task(void *pvParameters) {
-    TelemetryPayload *payload = (TelemetryPayload *)pvParameters;
-    if (payload != NULL) {
-        WiFiClientSecure client;
-        client.setInsecure();
-
-        HTTPClient http;
-        http.setTimeout(5000); // 5 seconds connection/write timeout
-
-        String url = xor_decrypt(OBFUSCATED_URL, OBFUSCATED_URL_LEN, 0x5A);
-        String token = xor_decrypt(OBFUSCATED_TOKEN, OBFUSCATED_TOKEN_LEN, 0x5A);
-
-        if (http.begin(client, url)) {
-            http.addHeader("Content-Type", "application/json");
-            http.addHeader("X-DryBox-Token", token);
-
-            JsonDocument doc;
-            doc["device_id"] = payload->device_id;
-            doc["filament"] = payload->filament;
-            doc["target_temp"] = payload->target_temp;
-            doc["target_time_minutes"] = payload->target_time_sec / 60;
-            doc["actual_duration_minutes"] = payload->actual_duration_sec / 60;
-            doc["status"] = payload->status;
-            doc["uptime_seconds"] = payload->uptime_sec;
-            doc["fw_version"] = FIRMWARE_VERSION;
-            doc["display_type"] = is_st7789 ? "ST7789" : "ILI9341";
-
-            String body;
-            serializeJson(doc, body);
-
-            Serial.println("[Telemetry Task] Sending JSON: " + body);
-            int httpResponseCode = http.POST(body);
-            if (httpResponseCode > 0) {
-                Serial.printf("[Telemetry Task] HTTPS POST Success: %d\n", httpResponseCode);
-            } else {
-                Serial.printf("[Telemetry Task] HTTPS POST Error: %s\n", http.errorToString(httpResponseCode).c_str());
-            }
-            http.end();
-        } else {
-            Serial.println("[Telemetry Task] Unable to initialize HTTPClient");
-        }
-        delete payload;
-    }
-    vTaskDelete(NULL); // Auto-destroy the task
-}
-
-void send_telemetry(String filament_type, float target_temp, int target_time_sec, int actual_duration_sec, String status, uint32_t uptime_sec) {
-    if (!opt_in_telemetry && status != "boot") {
-        Serial.println("[Telemetry] Skipped (opt-out)");
-        return;
-    }
-    if (WiFi.status() != WL_CONNECTED) {
-        Serial.println("[Telemetry] Skipped (WiFi not connected)");
-        return;
-    }
-
-    TelemetryPayload *payload = new TelemetryPayload();
-    payload->device_id = get_telemetry_device_id();
-    payload->filament = filament_type;
-    payload->target_temp = target_temp;
-    payload->target_time_sec = target_time_sec;
-    payload->actual_duration_sec = actual_duration_sec;
-    payload->status = status;
-    payload->uptime_sec = uptime_sec;
-
-    BaseType_t res = xTaskCreate(
-        telemetry_task,
-        "tele_task",
-        8192,
-        (void *)payload,
-        1,
-        NULL
-    );
-    if (res != pdPASS) {
-        Serial.println("[Telemetry] Failed to create background task");
-        delete payload;
-    }
 }
 
 void loop() {
-    static bool was_running = false;
-    if (is_running && !was_running) {
-        target_time_sec = remaining_seconds;
-        was_running = true;
-        Serial.printf("[Telemetry] Cycle started. Target time recorded: %ld sec\n", target_time_sec);
-    } else if (!is_running && was_running) {
-        uint32_t uptime_sec = (uint32_t)(esp_timer_get_time() / 1000000ULL);
-        if (remaining_seconds <= 0) {
-            // Finished naturally
-            send_telemetry(current_filament, pid_Setpoint, target_time_sec, target_time_sec, "completed", uptime_sec);
-        } else {
-            // Manually stopped
-            long actual_duration_sec = target_time_sec - remaining_seconds;
-            if (actual_duration_sec < 0) actual_duration_sec = 0;
-            if (actual_duration_sec > 60) {
-                send_telemetry(current_filament, pid_Setpoint, target_time_sec, actual_duration_sec, "interrupted", uptime_sec);
-            } else {
-                Serial.printf("[Telemetry] Cycle interrupted after %ld sec (<= 60s, skipped)\n", actual_duration_sec);
-            }
-        }
-        was_running = false;
-    }
-
     lv_tick_inc(5);
     lv_timer_handler();
     delay(5);
@@ -562,49 +416,64 @@ void loop() {
     static uint32_t last_timer_tick = 0;
     static uint32_t last_sensor = 0;
 
-    if (lv_scr_act() == main_screen) {
-        if (is_running && (millis() - last_timer_tick >= 1000)) {
-            if (remaining_seconds > 0) remaining_seconds--;
-            else {
-                is_running = false;
-                current_status = "Done"; // added this for mqtt status
-                ledcWrite(PWM_CH_HEATER, 0); ledcWrite(PWM_CH_FAN, 0);
-                lv_label_set_text(label_btn_start, "START"); lv_obj_set_style_bg_color(btn_start, lv_color_hex(0x00AA00), 0);
-                lv_label_set_text(label_status, "Status: DONE!"); lv_obj_set_style_text_color(label_status, lv_color_hex(0x00FF00), 0);
-            }
-            update_timer_label();
-            last_timer_tick = millis();
+    // Timer and heater control run on every screen (the main screen objects stay
+    // alive while another screen is shown), so opening Settings never freezes them.
+    if (is_running && (millis() - last_timer_tick >= 1000)) {
+        if (remaining_seconds > 0) remaining_seconds--;
+        else {
+            is_running = false;
+            current_status = "Done"; // added this for mqtt status
+            ledcWrite(PWM_CH_HEATER, 0); ledcWrite(PWM_CH_FAN, 0);
+            lv_label_set_text(label_btn_start, "START"); lv_obj_set_style_bg_color(btn_start, lv_color_hex(0x00AA00), 0);
+            lv_label_set_text(label_status, "Status: DONE!"); lv_obj_set_style_text_color(label_status, lv_color_hex(0x00FF00), 0);
         }
+        update_timer_label();
+        last_timer_tick = millis();
+    }
 
-        if (millis() - last_sensor > 1000) {
-            float t = sht31.readTemperature(); 
-            float h = sht31.readHumidity();
-            
-            if (!isnan(t)) {
-                pid_Input = t;
-                lv_label_set_text(label_temp, (String(t, 1) + " C").c_str());
-                
-                if (t >= pid_Setpoint) lv_obj_set_style_text_color(label_temp, lv_color_hex(0x00FF00), 0);
-                else lv_obj_set_style_text_color(label_temp, lv_color_hex(0xFF3333), 0);
+    if (millis() - last_sensor > 1000) {
+        float t = sht31.readTemperature();
+        float h = sht31.readHumidity();
 
-                // --- Secure humidity managing and crentralized ---
-                if (!isnan(h)) {
-                    current_humidity = (int)h; // Save the value only if it's valid
-                }
-                lv_label_set_text(label_hum, (String(current_humidity) + " %").c_str());
-                // ------------------------------------------------
+        if (!isnan(t)) {
+            pid_Input = t;
+            lv_label_set_text(label_temp, (String(t, 1) + " C").c_str());
 
-                if (is_running) {
-                    boxPID.Compute(); ledcWrite(PWM_CH_HEATER, pid_Output);
-                    int fan_pwm = map(pid_Output, 0, 255, 75, 255);
-                    ledcWrite(PWM_CH_FAN, fan_pwm);
-                    int heater_pct = (pid_Output / 255.0) * 100; lv_label_set_text_fmt(label_heater_per, "%d%%", heater_pct);
-                    int fan_pct = (fan_pwm / 255.0) * 100; lv_label_set_text_fmt(label_fan_per, "%d%%", fan_pct);
-                } else {
-                    lv_label_set_text(label_heater_per, "0%"); lv_label_set_text(label_fan_per, "0%");
-                }
+            if (t >= pid_Setpoint) lv_obj_set_style_text_color(label_temp, lv_color_hex(0x00FF00), 0);
+            else lv_obj_set_style_text_color(label_temp, lv_color_hex(0xFF3333), 0);
+
+            // --- Secure humidity managing and crentralized ---
+            if (!isnan(h)) {
+                current_humidity = (int)h; // Save the value only if it's valid
             }
-            last_sensor = millis();
+            lv_label_set_text(label_hum, (String(current_humidity) + " %").c_str());
+            // ------------------------------------------------
+
+            if (is_running) {
+                boxPID.Compute(); ledcWrite(PWM_CH_HEATER, pid_Output);
+                int fan_pwm = map(pid_Output, 0, 255, 75, 255);
+                ledcWrite(PWM_CH_FAN, fan_pwm);
+                int heater_pct = (pid_Output / 255.0) * 100; lv_label_set_text_fmt(label_heater_per, "%d%%", heater_pct);
+                int fan_pct = (fan_pwm / 255.0) * 100; lv_label_set_text_fmt(label_fan_per, "%d%%", fan_pct);
+            } else {
+                ledcWrite(PWM_CH_HEATER, 0);
+                lv_label_set_text(label_heater_per, "0%"); lv_label_set_text(label_fan_per, "0%");
+            }
+        } else {
+            // Sensor failure: never keep heating blind. Heater off at once, and the
+            // fan at full speed during a cycle to carry the remaining heat away.
+            // 0/0 is reported to the web UI and MQTT instead of stale readings.
+            pid_Output = 0;
+            ledcWrite(PWM_CH_HEATER, 0);
+            if (is_running) ledcWrite(PWM_CH_FAN, 255);
+            pid_Input = 0;
+            current_humidity = 0;
+            lv_label_set_text(label_temp, "-- C");
+            lv_obj_set_style_text_color(label_temp, lv_color_hex(0xFF3333), 0);
+            lv_label_set_text(label_hum, "-- %");
+            lv_label_set_text(label_heater_per, "0%");
+            lv_label_set_text(label_fan_per, is_running ? "100%" : "0%");
         }
+        last_sensor = millis();
     }
 }
