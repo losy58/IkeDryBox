@@ -3,6 +3,40 @@
 IkeDryBox is an advanced, ESP32-based DIY smart filament dryer for 3D printing. Built with precision and efficiency in mind, it features a responsive LVGL touch interface, highly accurate PID temperature control, and seamless integration with Home Assistant via MQTT.
 ![IkeDryBox dashboard](https://github.com/byte4geek/IkeDryBox/blob/main/images/main_ui.jpg)
 
+## 🔧 Changes in this fork
+
+This is a fork of [byte4geek/IkeDryBox](https://github.com/byte4geek/IkeDryBox), based on firmware 1.0.11. The firmware still reports version 1.0.11.
+
+### Heater safety
+* If the SHT31 reading is invalid, the heater is switched off immediately. During a drying cycle the fan runs at full speed, and the cycle resumes heating once the sensor returns valid readings.
+* While the sensor is failing, the display shows `-- C` / `-- %`, and the web UI and MQTT report 0 / 0 instead of the last readings.
+* Heater control and the drying timer run on every screen, not only on the main screen.
+
+> [!WARNING]
+> The sensor-failure handling has been compiled but not yet tested with a sensor on real hardware. Test it under supervision, and keep the thermal protection switch listed below installed.
+
+### No telemetry
+All telemetry has been removed: the boot and drying cycle reports, the remote endpoint and token, the device ID generation, and the opt-in checkbox in the web UI.
+
+### Build
+The `espressif32` platform is pinned to 6.9.0. Build the environment that matches your board:
+
+```bash
+pio run -e ILI9341
+```
+
+Use `-e ST7789` for the ST7789 board (only the ILI9341 build has been compiled and flashed in this fork). The result is `.pio/build/<environment>/firmware.bin`, which can be uploaded from the OTA section of the web UI.
+
+### Hubitat driver (read-only)
+[`ikedrybox.groovy`](ikedrybox.groovy) shows the dryer on a Hubitat hub by polling `/api/status` over the local network. No MQTT broker is needed.
+
+1. In Hubitat, open **Drivers code**, add a new driver, paste the file and save it.
+2. Add a virtual device that uses the **IkeDryBox** driver.
+3. In the device preferences, set the IP address of the dryer and the polling interval (30 s, 1 min or 5 min). Reserve that address in your router.
+4. Optionally, select the device in **HomeKit Bridge** to see it in Apple Home.
+
+The driver reports temperature, humidity, drying state, remaining time, target temperature, filament, heater and fan values. The contact sensor is *open* while a drying cycle is running. A 0 °C / 0 % reading is treated as "no data". The driver cannot start or stop the dryer.
+
 ## ✨ Features
 
 * **🌡️ Precision PID Control:** Custom-tuned Proportional-Integral-Derivative (PID) algorithm to maintain the exact target temperature without fluctuations.
