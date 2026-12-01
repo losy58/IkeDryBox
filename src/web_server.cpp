@@ -792,6 +792,7 @@ void setup_web_server() {
 
         doc["ssid"] = WiFi.SSID();
         doc["rssi"] = String(WiFi.RSSI()) + " dBm";
+        doc["bssid"] = WiFi.BSSIDstr(); // which access point we are on
         doc["mac"] = WiFi.macAddress();
         doc["ip"] = WiFi.localIP().toString();
         doc["gw"] = WiFi.gatewayIP().toString();

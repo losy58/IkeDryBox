@@ -257,6 +257,43 @@ void load_settings() {
     prefs.end();
 }
 
+// --- WiFi supervision ---
+// Saved credentials, taken over from WiFiManager after the first connection
+static String wifi_ssid, wifi_pass;
+static uint32_t last_wifi_attempt = 0;
+
+static const uint32_t WIFI_LOST_MS = 10000;     // offline this long -> reconnect
+static const uint32_t WIFI_RETRY_MS = 30000;    // pause between two attempts
+static const uint32_t WIFI_WEAK_MS = 600000;    // how often a weak link is re-selected
+static const int WIFI_WEAK_RSSI = -75;          // dBm
+
+// Scans all channels and joins the strongest access point with the saved SSID.
+// By default the ESP32 takes the first one it finds, which can be a distant one.
+// Does not block: the UI and the heater control keep running meanwhile.
+static void wifi_connect_strongest() {
+    last_wifi_attempt = millis();
+    if (wifi_ssid.length() == 0) return;
+    WiFi.disconnect();
+    WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
+    WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
+    WiFi.begin(wifi_ssid.c_str(), wifi_pass.c_str());
+}
+
+static void wifi_supervise() {
+    static uint32_t last_online = 0;
+    uint32_t now = millis();
+
+    if (WiFi.status() == WL_CONNECTED) {
+        last_online = now;
+        // Connected, but badly: a closer access point may be available again
+        if (now - last_wifi_attempt >= WIFI_WEAK_MS && WiFi.RSSI() < WIFI_WEAK_RSSI) {
+            wifi_connect_strongest();
+        }
+    } else if (now - last_online >= WIFI_LOST_MS && now - last_wifi_attempt >= WIFI_RETRY_MS) {
+        wifi_connect_strongest();
+    }
+}
+
 void setup() {
     Serial.begin(115200);
     
@@ -299,16 +336,42 @@ void setup() {
     wm.setHostname(hostname.c_str()); // send hostname to the router
     wm.setConfigPortalTimeout(180); // If it doesn't connect within 3 minutes, it exits and restarts
 
-    // Call Autoconnect one time only
-    // 1. We create a REAL variable that occupies a fixed space in memory
-    String ap_name = hostname + "_Setup"; 
-    
-    // 2. We pass the key of this fixed variable to the WiFiManager
-    if (!wm.autoConnect(ap_name.c_str())) {
-        Serial.println("WiFi connection failed and timeout reached. Force restart...");
-        delay(3000);
-        ESP.restart();
+    // A missing network must never keep the box from drying. The setup portal
+    // therefore opens only on a box without saved credentials, or when the screen
+    // is held during boot (to move the box to another network).
+    String ap_name = hostname + "_Setup";
+    WiFi.mode(WIFI_STA); // loads the stored credentials
+    bool wifi_saved = wm.getWiFiIsSaved();
+
+    tft.println("Hold the screen for WiFi setup");
+    delay(1500);
+    int touch_samples = 0;
+    uint16_t touch_x, touch_y;
+    while (touch_samples < 10 && tft.getTouchRaw(&touch_x, &touch_y)) {
+        touch_samples++;
+        delay(50);
     }
+
+    if (touch_samples == 10) {
+        tft.println("Setup network: " + ap_name);
+        wm.startConfigPortal(ap_name.c_str()); // back after saving or after 3 minutes
+    } else {
+        if (wifi_saved) {
+            wm.setEnableConfigPortal(false); // no network: start anyway
+            wm.setConnectTimeout(10);
+        }
+        if (!wm.autoConnect(ap_name.c_str()) && !wifi_saved) {
+            Serial.println("WiFi connection failed and timeout reached. Force restart...");
+            delay(3000);
+            ESP.restart();
+        }
+    }
+
+    WiFi.mode(WIFI_STA); // an abandoned setup portal can leave the radio off
+    // No modem sleep: the box is mains powered and responds much faster without it
+    WiFi.setSleep(false);
+    wifi_ssid = wm.getWiFiSSID(true);
+    wifi_pass = wm.getWiFiPass(true);
     
     // Start sensor (one time only)
     if (is_st7789) {
@@ -327,8 +390,7 @@ void setup() {
     build_settings_ui();
     build_main_ui();
 
-    // WiFiManager stopped untill not connected, then we ar online!
-    Serial.print("WiFi connected! IP address: ");
+    Serial.print("IP address (0.0.0.0 = offline): ");
     Serial.println(WiFi.localIP());
 
     setup_web_server(); // Turn on web server
@@ -344,6 +406,8 @@ void setup() {
     lv_obj_add_flag(touch_shield, LV_OBJ_FLAG_CLICKABLE); // Capture the touch
     lv_obj_add_event_cb(touch_shield, shield_event_cb, LV_EVENT_CLICKED, NULL); // Wakeup at touch
     lv_obj_add_flag(touch_shield, LV_OBJ_FLAG_HIDDEN); // default hide at boot
+
+    wifi_connect_strongest(); // the first connection may be to a weaker access point
 }
 
 void loop() {
@@ -383,6 +447,7 @@ void loop() {
         screen_is_off = false;
     }
 
+    wifi_supervise(); // Reconnect if the network is lost or weak
     handle_web_server(); // Client listening in background
     handle_mqtt(); // Managing IN Connection and messages
 

@@ -291,6 +291,7 @@ void handle_mqtt() {
     }
 
     if (mqtt_host_cache == "") return; // If the host is empty, it does nothing and does NOT clog up the Serial
+    if (WiFi.status() != WL_CONNECTED) return; // connect() would block the loop without a network
 
     if (!mqttClient.connected()) {
         static unsigned long last_reconnect_attempt = 0;
