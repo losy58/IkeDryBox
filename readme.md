@@ -15,6 +15,19 @@ This is a fork of [byte4geek/IkeDryBox](https://github.com/byte4geek/IkeDryBox),
 > [!WARNING]
 > The sensor-failure handling has been compiled but not yet tested with a sensor on real hardware. Test it under supervision, and keep the thermal protection switch listed below installed.
 
+### WiFi reliability
+* The box joins the strongest access point that broadcasts the saved network name, instead of the first one it finds.
+* After 10 s offline it reconnects, retrying every 30 s. While the signal is below -75 dBm, it selects an access point again every 10 minutes.
+* Reconnecting does not block the display, the drying timer or the heater control. MQTT is skipped while offline.
+* With saved credentials the box starts even if the network is unavailable, after a connection attempt of about 10 s.
+* WiFi modem sleep is disabled, for faster responses.
+* `/api/info` also reports `bssid`, the access point in use.
+
+**Changing the WiFi network:** the setup portal no longer opens just because the saved network is unreachable. Restart the box and, when `Hold the screen for WiFi setup` appears, press and hold the screen until the setup network name is shown. Connect to that network (`IkeDryBox_Setup` with the default hostname) and enter the new credentials. The portal closes after 3 minutes. A box without saved credentials opens it by itself.
+
+> [!NOTE]
+> Joining the strongest access point has been verified on an ILI9341 box. Reconnecting after an outage, starting without a network and opening the portal by touch have not been tested yet.
+
 ### No telemetry
 All telemetry has been removed: the boot and drying cycle reports, the remote endpoint and token, the device ID generation, and the opt-in checkbox in the web UI.
 
